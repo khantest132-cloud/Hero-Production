@@ -91,20 +91,6 @@ export class OperationsController {
     return { success: true, data };
   }
 
-  @Post('opening-balances/post')
-  async postOpeningBalances(@Req() req: any) {
-    requireDomainPermission(req, 'ledger_ops', 'manage');
-    const data = await this.operationsService.postOpeningBalances(req.membership.organizationId);
-    return { success: true, data };
-  }
-
-  @Post('expenses/:id/approve')
-  async approveExpense(@Req() req: any, @Param('id') id: string) {
-    requireDomainPermission(req, 'expense_ops', 'manage');
-    const data = await this.operationsService.approveExpense(req.membership.organizationId, id);
-    return { success: true, data };
-  }
-
   // ---- Recurring template actions: turn a template into a real invoice/bill now ----
 
   @Post('recurring-invoices/:id/generate')

@@ -4,7 +4,6 @@ import { LedgerService } from '../ledger/ledger.service';
 import { CountryProviderRegistry } from '../country/country-provider.registry';
 import { fromCents, toCents } from '../../common/money';
 import { getBillBalance } from '../payments/balance.util';
-import { getOrganizationAccountingSettings } from '../country/tax-settings';
 
 export interface CreateBillLineInput {
   description: string;
@@ -42,10 +41,8 @@ export class BillService {
     }
 
     const provider = this.countryProviderRegistry.get(countryCode);
-    const accountingSettings = await getOrganizationAccountingSettings(getPool(), organizationId, provider);
-    const taxRates = accountingSettings.taxRates;
     if (!(input as any).currency) {
-      (input as any).currency = accountingSettings.baseCurrency;
+      (input as any).currency = provider.defaultCurrency;
     }
     let subtotalCents = 0n;
     let taxCents = 0n;
@@ -53,15 +50,11 @@ export class BillService {
       const qtyCents = toCents(line.quantity);
       const unitCents = toCents(line.unitPrice);
       const lineNetCents = (qtyCents * unitCents) / 100n;
-      const taxRate = taxRates.find((r) => r.code === line.taxRateCode)?.rate ?? '0';
-      const rate = Number(taxRate);
-      const taxAmount = fromCents((lineNetCents * BigInt(Math.round(rate * 1000000))) / 1000000n);
-      const taxResult = {
-        taxAmount,
-        netAmount: fromCents(lineNetCents),
-        grossAmount: fromCents(lineNetCents + toCents(taxAmount)),
+      const taxResult = provider.calculateTax({
+        amount: fromCents(lineNetCents),
         taxRateCode: line.taxRateCode,
-      };
+        isTaxInclusive: false,
+      });
       const lineTaxCents = toCents(taxResult.taxAmount);
       subtotalCents += lineNetCents;
       taxCents += lineTaxCents;
@@ -108,7 +101,7 @@ export class BillService {
             line.description,
             line.quantity,
             line.unitPrice,
-            taxRates.find((r) => r.code === line.taxRateCode)?.rate ?? '0',
+            provider.taxRates().find((r) => r.code === line.taxRateCode)?.rate ?? '0',
             line.lineTotal,
           ],
         );

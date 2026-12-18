@@ -4,7 +4,6 @@ import { UsCountryProvider } from '../src/modules/country/us-country-provider';
 import { CaCountryProvider } from '../src/modules/country/ca-country-provider';
 import { InCountryProvider } from '../src/modules/country/in-country-provider';
 import { NzCountryProvider } from '../src/modules/country/nz-country-provider';
-import { PkCountryProvider } from '../src/modules/country/pk-country-provider';
 import { CountryProviderRegistry } from '../src/modules/country/country-provider.registry';
 
 describe('AuCountryProvider', () => {
@@ -166,49 +165,11 @@ describe('NzCountryProvider', () => {
   });
 });
 
-describe('PkCountryProvider (Pakistan sales tax)', () => {
-  const provider = new PkCountryProvider();
-
-  it('applies 18% standard sales tax to an exclusive amount', () => {
-    const result = provider.calculateTax({
-      amount: '1000.00',
-      taxRateCode: 'PK_SALES_TAX_STANDARD',
-      isTaxInclusive: false,
-    });
-    expect(result.netAmount).toBe('1000.00');
-    expect(result.taxAmount).toBe('180.00');
-    expect(result.grossAmount).toBe('1180.00');
-  });
-
-  it('backs 18% sales tax out of an inclusive amount', () => {
-    const result = provider.calculateTax({
-      amount: '1180.00',
-      taxRateCode: 'PK_SALES_TAX_STANDARD',
-      isTaxInclusive: true,
-    });
-    expect(result.netAmount).toBe('1000.00');
-    expect(result.taxAmount).toBe('180.00');
-    expect(result.grossAmount).toBe('1180.00');
-  });
-
-  it('returns zero tax for zero-rated and exempt sales', () => {
-    for (const taxRateCode of ['PK_SALES_TAX_ZERO', 'PK_SALES_TAX_EXEMPT']) {
-      const result = provider.calculateTax({
-        amount: '1000.00',
-        taxRateCode,
-        isTaxInclusive: false,
-      });
-      expect(result.taxAmount).toBe('0.00');
-      expect(result.grossAmount).toBe('1000.00');
-    }
-  });
-});
-
 describe('CountryProviderRegistry — multi-country', () => {
   it('registers AU, GB, US, CA, IN, NZ', () => {
     const registry = new CountryProviderRegistry();
     const codes = registry.listCountries().map((c) => c.countryCode).sort();
-    expect(codes).toEqual(['AU', 'CA', 'GB', 'IN', 'NZ', 'PK', 'US']);
+    expect(codes).toEqual(['AU', 'CA', 'GB', 'IN', 'NZ', 'US']);
   });
 
   it('returns correct registration labels', () => {
@@ -219,8 +180,6 @@ describe('CountryProviderRegistry — multi-country', () => {
     expect(registry.get('CA').registrationIdLabel).toBe('BN / GST Number');
     expect(registry.get('IN').registrationIdLabel).toBe('GSTIN');
     expect(registry.get('NZ').registrationIdLabel).toBe('IRD Number / GST Number');
-    expect(registry.get('PK').registrationIdLabel).toBe('NTN / STRN');
-    expect(registry.get('PK').defaultCurrency).toBe('PKR');
   });
 
   it('throws for unknown country', () => {

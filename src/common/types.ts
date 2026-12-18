@@ -59,5 +59,11 @@ export interface ContactRow {
   type: 'CUSTOMER' | 'SUPPLIER' | 'BOTH';
   name: string;
   email: string | null;
+  phone: string | null;
+  address: string | null;
+  tax_id: string | null;
   currency: string;
+  is_active?: boolean;
+  created_at?: string;
+  updated_at?: string;
 }

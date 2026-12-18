@@ -6,7 +6,6 @@ import { UsCountryProvider } from './us-country-provider';
 import { CaCountryProvider } from './ca-country-provider';
 import { InCountryProvider } from './in-country-provider';
 import { NzCountryProvider } from './nz-country-provider';
-import { PkCountryProvider } from './pk-country-provider';
 
 export interface CountryInfo {
   countryCode: string;
@@ -23,7 +22,6 @@ const COUNTRY_NAMES: Record<string, string> = {
   CA: 'Canada',
   IN: 'India',
   NZ: 'New Zealand',
-  PK: 'Pakistan',
 };
 
 @Injectable()
@@ -37,7 +35,6 @@ export class CountryProviderRegistry {
     this.register(new CaCountryProvider());
     this.register(new InCountryProvider());
     this.register(new NzCountryProvider());
-    this.register(new PkCountryProvider());
   }
 
   register(provider: CountryAccountingProvider): void {

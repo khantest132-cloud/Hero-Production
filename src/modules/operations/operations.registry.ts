@@ -217,12 +217,6 @@ export const OPERATIONS_REGISTRY: Record<string, OpsEntityConfig> = {
       { column: 'currency', kind: 'text', default: 'AUD' },
       { column: 'status', kind: 'text', default: 'DRAFT' },
       { column: 'description', kind: 'text' },
-      // Which GL expense account this should hit, and (optionally) which
-      // bank account it was paid from — both required to actually post
-      // this to the ledger via POST /ops/expenses/:id/approve. Left blank
-      // at DRAFT time, filled in before approving.
-      { column: 'expense_account_id', kind: 'uuid' },
-      { column: 'paid_from_bank_account_id', kind: 'uuid' },
       { column: 'data', kind: 'json', default: '{}' },
     ],
   },

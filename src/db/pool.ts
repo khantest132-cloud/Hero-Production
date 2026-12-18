@@ -6,13 +6,27 @@ let patched = false;
 
 async function applyTenantGucs(client: PoolClient): Promise<void> {
   const store = getTenantStore();
-  await client.query(
-    `SELECT
-       set_config('app.bypass_rls', $1, false),
-       set_config('app.current_user_id', $2, false),
-       set_config('app.current_organization_id', $3, false)`,
-    [store?.bypassRls ? 'on' : 'off', store?.userId || '', store?.organizationId || ''],
-  );
+  if (store?.bypassRls) {
+    await client.query(`SELECT set_config('app.bypass_rls', 'on', false)`);
+  } else {
+    await client.query(`SELECT set_config('app.bypass_rls', 'off', false)`);
+  }
+  await client.query(`SELECT set_config('app.current_user_id', $1, false)`, [
+    store?.userId || '',
+  ]);
+  await client.query(`SELECT set_config('app.current_organization_id', $1, false)`, [
+    store?.organizationId || '',
+  ]);
+}
+
+async function clearTenantGucs(client: PoolClient): Promise<void> {
+  try {
+    await client.query(`SELECT set_config('app.bypass_rls', 'off', false)`);
+    await client.query(`SELECT set_config('app.current_user_id', '', false)`);
+    await client.query(`SELECT set_config('app.current_organization_id', '', false)`);
+  } catch {
+    // connection may already be broken
+  }
 }
 
 function patchPool(p: Pool): void {
@@ -32,9 +46,9 @@ function patchPool(p: Pool): void {
         return origRelease(err as any);
       }
       released = true;
-      // The next checkout always overwrites all tenant GUCs in one query.
-      // Avoid an extra network round-trip here; this materially reduces API latency.
-      origRelease(err as any);
+      clearTenantGucs(client)
+        .catch(() => undefined)
+        .finally(() => origRelease(err as any));
     };
     return client;
   }) as typeof p.connect;
@@ -75,10 +89,10 @@ export function getPool(): Pool {
     pool = new Pool({
       connectionString,
       max: Number(process.env.DB_POOL_MAX || 20),
-      idleTimeoutMillis: Number(process.env.DB_IDLE_TIMEOUT_MS || 30_000),
-      connectionTimeoutMillis: Number(process.env.DB_CONNECTION_TIMEOUT_MS || 2_000),
-      statement_timeout: Number(process.env.DB_STATEMENT_TIMEOUT_MS || 15_000),
-    });
+      idleTimeoutMillis: Number(process.env.DB_IDLE_TIMEOUT_MS || 30000),
+      connectionTimeoutMillis: Number(process.env.DB_CONNECTION_TIMEOUT_MS || 5000),
+      statement_timeout: Number(process.env.DB_STATEMENT_TIMEOUT_MS || 15000),
+    } as any);
     patchPool(pool);
   }
   return pool;
