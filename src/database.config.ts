@@ -295,9 +295,6 @@ async function gracefulShutdown(signal: string) {
 
   if (globalPool) {
     try {
-      // Stop accepting new connections
-      globalPool.ending = true;
-
       // Wait for existing connections to finish (max 30 seconds)
       const shutdownTimeout = setTimeout(() => {
         console.warn('⚠️  Shutdown timeout reached, force closing pool');

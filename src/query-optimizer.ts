@@ -139,7 +139,7 @@ export async function cursorPaginate<T>(
 export async function batchLoadRelations<T extends { id: string | number }, R>(
   items: T[],
   relationField: string,
-  loadFn: (ids: (string | number)[]) => Promise<Array<{ [key: string]: any }>>,
+  loadFn: (ids: (string | number)[]) => Promise<R[]>,
 ): Promise<Array<T & { [key: string]: R[] }>> {
   // Extract all IDs
   const ids = items.map((item) => item.id);
@@ -150,7 +150,13 @@ export async function batchLoadRelations<T extends { id: string | number }, R>(
   // Create map for O(1) lookup
   const relationMap = new Map<string | number, R[]>();
   relations.forEach((rel) => {
-    const parentId = rel.invoiceId || rel.billId || rel.parentId; // Adjust as needed
+    const relation = rel as R & {
+      invoiceId?: string | number;
+      billId?: string | number;
+      parentId?: string | number;
+    };
+    const parentId = relation.invoiceId ?? relation.billId ?? relation.parentId;
+    if (parentId === undefined) return;
     if (!relationMap.has(parentId)) {
       relationMap.set(parentId, []);
     }

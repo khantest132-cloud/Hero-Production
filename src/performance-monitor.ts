@@ -16,7 +16,7 @@
 
 import { Request, Response, NextFunction } from 'express';
 import { Injectable } from '@nestjs/common';
-import * as compression from 'compression';
+import compression from 'compression';
 
 interface RequestMetric {
   method: string;
@@ -387,4 +387,4 @@ export async function setupHealthCheckEndpoint(app: any) {
   console.log('✅ Performance monitoring endpoints registered');
 }
 
-export { performanceMonitor, PerformanceMonitorService };
+export { performanceMonitor };

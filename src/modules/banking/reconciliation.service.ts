@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { createHash } from 'crypto';
 import { getPool } from '../../db/pool';
 import { LedgerService } from '../ledger/ledger.service';
 import { BankAccountService } from './bank-account.service';
@@ -16,6 +17,15 @@ export class ReconciliationService {
     private ledgerService: LedgerService,
     private bankAccountService: BankAccountService,
   ) {}
+
+  static fingerprint(accountId: string, date: string, amount: string, description: string): string {
+    const normalizedDate = date.slice(0, 10);
+    const normalizedAmount = Number(amount).toFixed(2);
+    const normalizedDescription = description.trim().replace(/\s+/g, ' ').toLowerCase();
+    return createHash('sha256')
+      .update([accountId, normalizedDate, normalizedAmount, normalizedDescription].join('|'))
+      .digest('hex');
+  }
 
   async importTransactions(
     organizationId: string,
