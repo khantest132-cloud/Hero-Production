@@ -4,6 +4,7 @@ import { LedgerService } from '../ledger/ledger.service';
 import { CountryProviderRegistry } from '../country/country-provider.registry';
 import { fromCents, toCents } from '../../common/money';
 import { getInvoiceBalance } from '../payments/balance.util';
+import { getOrganizationAccountingSettings } from '../country/tax-settings';
 
 export interface CreateInvoiceLineInput {
   description: string;
@@ -34,8 +35,10 @@ export class InvoiceService {
     }
 
     const provider = this.countryProviderRegistry.get(countryCode);
+    const accountingSettings = await getOrganizationAccountingSettings(getPool(), organizationId, provider);
+    const taxRates = accountingSettings.taxRates;
     if (!input.currency) {
-      input.currency = provider.defaultCurrency;
+      input.currency = accountingSettings.baseCurrency;
     }
     let subtotalCents = 0n;
     let taxCents = 0n;
@@ -44,11 +47,15 @@ export class InvoiceService {
       const unitCents = toCents(line.unitPrice);
       // lineNet = quantity * unitPrice, computed via cents*cents/100 to stay in integer domain
       const lineNetCents = (qtyCents * unitCents) / 100n;
-      const taxResult = provider.calculateTax({
-        amount: fromCents(lineNetCents),
+      const taxRate = taxRates.find((r) => r.code === line.taxRateCode)?.rate ?? '0';
+      const rate = Number(taxRate);
+      const taxAmount = fromCents((lineNetCents * BigInt(Math.round(rate * 1000000))) / 1000000n);
+      const taxResult = {
+        taxAmount,
+        netAmount: fromCents(lineNetCents),
+        grossAmount: fromCents(lineNetCents + toCents(taxAmount)),
         taxRateCode: line.taxRateCode,
-        isTaxInclusive: false,
-      });
+      };
       const lineTaxCents = toCents(taxResult.taxAmount);
       subtotalCents += lineNetCents;
       taxCents += lineTaxCents;
@@ -103,7 +110,7 @@ export class InvoiceService {
             line.description,
             line.quantity,
             line.unitPrice,
-            provider.taxRates().find((r) => r.code === line.taxRateCode)?.rate ?? '0',
+            taxRates.find((r) => r.code === line.taxRateCode)?.rate ?? '0',
             line.lineTotal,
           ],
         );
@@ -355,7 +362,7 @@ export class InvoiceService {
     }
     const src = inv.rows[0];
     const provider = this.countryProviderRegistry.get(countryCode);
-    const rates = provider.taxRates();
+    const rates = (await getOrganizationAccountingSettings(getPool(), organizationId, provider)).taxRates;
     const today = new Date();
     const due = new Date(today.getTime() + 14 * 86400000);
     return this.create(organizationId, countryCode, {
@@ -373,75 +380,4 @@ export class InvoiceService {
       })),
     });
   }
-
-  /**
-   * Bulk import invoices from CSV-like rows.
-   * Expected columns: contact_name OR contact_email, issue_date, due_date, description, quantity, unit_price, tax_rate_code, currency, notes
-   * One row = one single-line invoice. Multi-line invoices should use the normal create API.
-   */
-  async importFromRows(
-    organizationId: string,
-    countryCode: string,
-    rows: Array<Record<string, string>>,
-  ) {
-    const errors: Array<{ row: number; reason: string; data: Record<string, string> }> = [];
-    let created = 0;
-    let skipped = 0;
-    const pool = getPool();
-    const contacts = await pool.query(
-      `SELECT id, LOWER(name) AS name, LOWER(COALESCE(email,'')) AS email FROM contacts WHERE organization_id = $1 AND is_active = TRUE`,
-      [organizationId],
-    );
-    const byName = new Map(contacts.rows.map((r: any) => [r.name, r.id]));
-    const byEmail = new Map(contacts.rows.filter((r: any) => r.email).map((r: any) => [r.email, r.id]));
-
-    for (let i = 0; i < rows.length; i++) {
-      const raw = rows[i];
-      const rowNum = i + 2;
-      const contactName = (raw.contact_name || raw.customer || raw.Customer || raw.name || '').trim();
-      const contactEmail = (raw.contact_email || raw.email || '').trim().toLowerCase();
-      let contactId = byName.get(contactName.toLowerCase()) || byEmail.get(contactEmail);
-      if (!contactId) {
-        errors.push({ row: rowNum, reason: `Contact not found: ${contactName || contactEmail || '(empty)'}`, data: raw });
-        skipped++;
-        continue;
-      }
-      const description = (raw.description || raw.Description || 'Imported line').trim();
-      const quantity = (raw.quantity || raw.Quantity || '1').trim();
-      const unitPrice = (raw.unit_price || raw.unitPrice || raw.amount || raw.Amount || '').trim();
-      const taxRateCode = (raw.tax_rate_code || raw.taxRateCode || raw.tax || 'GST').trim();
-      const currency = (raw.currency || raw.Currency || 'AUD').trim();
-      const notes = (raw.notes || raw.Notes || '').trim() || undefined;
-      const issueDateStr = (raw.issue_date || raw.issueDate || raw.date || '').trim();
-      const dueDateStr = (raw.due_date || raw.dueDate || '').trim();
-      if (!unitPrice || isNaN(Number(unitPrice))) {
-        errors.push({ row: rowNum, reason: 'unit_price is required and must be numeric', data: raw });
-        skipped++;
-        continue;
-      }
-      const issueDate = issueDateStr ? new Date(issueDateStr) : new Date();
-      const dueDate = dueDateStr ? new Date(dueDateStr) : new Date(issueDate.getTime() + 14 * 86400000);
-      if (isNaN(issueDate.getTime()) || isNaN(dueDate.getTime())) {
-        errors.push({ row: rowNum, reason: 'Invalid issue_date or due_date', data: raw });
-        skipped++;
-        continue;
-      }
-      try {
-        await this.create(organizationId, countryCode, {
-          contactId: String(contactId),
-          issueDate,
-          dueDate,
-          currency,
-          notes,
-          lines: [{ description, quantity, unitPrice, taxRateCode }],
-        });
-        created++;
-      } catch (err: any) {
-        errors.push({ row: rowNum, reason: err?.message || 'Create failed', data: raw });
-        skipped++;
-      }
-    }
-    return { created, skipped, errors };
-  }
-
 }

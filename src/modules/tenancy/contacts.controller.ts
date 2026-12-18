@@ -1,41 +1,26 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
-import { IsArray, IsBoolean, IsEmail, IsIn, IsOptional, IsString, IsInt, Min, Max } from 'class-validator';
-import { Type } from 'class-transformer';
+import { Body, Controller, Delete, Get, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { IsArray, IsEmail, IsIn, IsOptional, IsString } from 'class-validator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../rbac/permissions.guard';
 import { RequirePermission } from '../rbac/require-permission.decorator';
 import { ContactService } from '../tenancy/contact.service';
-import type { Response } from 'express';
 
 class CreateContactDto {
-  @IsIn(['CUSTOMER', 'SUPPLIER', 'BOTH']) type!: 'CUSTOMER' | 'SUPPLIER' | 'BOTH';
-  @IsString() name!: string;
-  @IsOptional() @IsEmail() email?: string;
-  @IsOptional() @IsString() phone?: string;
-  @IsOptional() @IsString() address?: string;
-  @IsOptional() @IsString() tax_id?: string;
-  @IsOptional() @IsString() currency?: string;
+  @IsIn(['CUSTOMER', 'SUPPLIER', 'BOTH'])
+  type!: 'CUSTOMER' | 'SUPPLIER' | 'BOTH';
+
+  @IsString()
+  name!: string;
+
+  @IsOptional()
+  @IsEmail()
+  email?: string;
 }
 
-class UpdateContactDto {
-  @IsOptional() @IsIn(['CUSTOMER', 'SUPPLIER', 'BOTH']) type?: 'CUSTOMER' | 'SUPPLIER' | 'BOTH';
-  @IsOptional() @IsString() name?: string;
-  @IsOptional() @IsEmail() email?: string;
-  @IsOptional() @IsString() phone?: string;
-  @IsOptional() @IsString() address?: string;
-  @IsOptional() @IsString() tax_id?: string;
-  @IsOptional() @IsString() currency?: string;
-  @IsOptional() @IsBoolean() is_active?: boolean;
-}
-
-class IdsDto { @IsArray() @IsString({ each: true }) ids!: string[]; }
-class ImportContactsDto { @IsArray() rows!: Array<Record<string, string>>; }
-class ListQueryDto {
-  @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
-  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) limit?: number;
-  @IsOptional() @IsString() search?: string;
-  @IsOptional() @IsIn(['CUSTOMER', 'SUPPLIER', 'BOTH']) type?: 'CUSTOMER' | 'SUPPLIER' | 'BOTH';
-  @IsOptional() @IsString() activeOnly?: string;
+class IdsDto {
+  @IsArray()
+  @IsString({ each: true })
+  ids!: string[];
 }
 
 @Controller('api/v1/contacts')
@@ -52,21 +37,9 @@ export class ContactsController {
 
   @Get()
   @RequirePermission('contact.read')
-  async list(@Req() req: any, @Query() query: ListQueryDto) {
-    const result = await this.contactService.listForOrg(req.membership.organizationId, {
-      page: query.page, limit: query.limit, search: query.search, type: query.type,
-      activeOnly: query.activeOnly === 'false' ? false : true,
-    });
-    return { success: true, data: result.items, meta: { page: result.page, limit: result.limit, total: result.total, totalPages: result.totalPages } };
-  }
-
-  @Get('export/csv')
-  @RequirePermission('contact.read')
-  async exportCsv(@Req() req: any, @Res() res: Response) {
-    const csv = await this.contactService.exportCsv(req.membership.organizationId);
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', 'attachment; filename="contacts.csv"');
-    res.send(csv);
+  async list(@Req() req: any) {
+    const contacts = await this.contactService.listForOrg(req.membership.organizationId);
+    return { success: true, data: contacts };
   }
 
   @Get(':id')
@@ -83,37 +56,17 @@ export class ContactsController {
     return { success: true, data: statement };
   }
 
-  @Patch(':id')
-  @RequirePermission('contact.update')
-  async update(@Req() req: any, @Param('id') id: string, @Body() dto: UpdateContactDto) {
-    const contact = await this.contactService.update(req.membership.organizationId, id, dto);
-    return { success: true, data: contact };
-  }
-
   @Post('bulk-delete')
   @RequirePermission('contact.update')
   async bulkDelete(@Req() req: any, @Body() body: IdsDto) {
-    return { success: true, data: await this.contactService.bulkDelete(req.membership.organizationId, body.ids || []) };
-  }
-
-  @Post('bulk-archive')
-  @RequirePermission('contact.update')
-  async bulkArchive(@Req() req: any, @Body() body: IdsDto) {
-    return { success: true, data: await this.contactService.bulkArchive(req.membership.organizationId, body.ids || []) };
-  }
-
-  @Post('import')
-  @RequirePermission('contact.create')
-  async importRows(@Req() req: any, @Body() body: ImportContactsDto) {
-    if (!body.rows || !Array.isArray(body.rows)) {
-      return { success: false, error: { code: 'INVALID', message: 'rows array is required' } };
-    }
-    return { success: true, data: await this.contactService.importFromRows(req.membership.organizationId, body.rows) };
+    const result = await this.contactService.bulkDelete(req.membership.organizationId, body.ids || []);
+    return { success: true, data: result };
   }
 
   @Delete(':id')
   @RequirePermission('contact.update')
   async remove(@Req() req: any, @Param('id') id: string) {
-    return { success: true, data: await this.contactService.deleteOne(req.membership.organizationId, id) };
+    const result = await this.contactService.deleteOne(req.membership.organizationId, id);
+    return { success: true, data: result };
   }
 }

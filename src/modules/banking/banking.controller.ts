@@ -7,6 +7,7 @@ import { RequirePermission } from '../rbac/require-permission.decorator';
 import { BankAccountService } from './bank-account.service';
 import { ReconciliationService } from './reconciliation.service';
 import { parseBankCsv, parseBankOfx } from './csv-import.util';
+import { CountryProviderRegistry } from '../country/country-provider.registry';
 
 class CreateBankAccountDto {
   @IsString()
@@ -65,15 +66,19 @@ export class BankAccountsController {
   constructor(
     private bankAccountService: BankAccountService,
     private reconciliationService: ReconciliationService,
+    private countryRegistry: CountryProviderRegistry,
   ) {}
 
   @Post()
   @RequirePermission('bank.import')
   async create(@Req() req: any, @Body() dto: CreateBankAccountDto) {
+    const pool = (await import('../../db/pool')).getPool();
+    const org = await pool.query(`SELECT country_code FROM organizations WHERE id = $1`, [req.membership.organizationId]);
+    const defaultCurrency = this.countryRegistry.get(org.rows[0]?.country_code || 'AU').defaultCurrency;
     const account = await this.bankAccountService.create(
       req.membership.organizationId,
       dto.name,
-      dto.currency,
+      dto.currency || defaultCurrency,
     );
     return { success: true, data: account };
   }
@@ -100,6 +105,39 @@ export class BankAccountsController {
     return { success: true, data: result };
   }
 
+  /**
+   * Preview a bank statement (CSV or OFX) without committing transactions.
+   * Client reads the file as text and posts content + format.
+   */
+  @Post(':id/statements/preview')
+  @RequirePermission('bank.import')
+  async previewStatement(
+    @Req() req: any,
+    @Param('id') bankAccountId: string,
+    @Body() dto: ImportFileDto,
+  ) {
+    // Verify account belongs to org
+    await this.bankAccountService.getGlAccountCode(
+      req.membership.organizationId,
+      bankAccountId,
+    );
+    if (!dto.content || dto.content.length > 20 * 1024 * 1024) {
+      throw new BadRequestException('Statement file exceeds the 20 MB limit or is empty.');
+    }
+    const parsed =
+      dto.format === 'ofx' ? parseBankOfx(dto.content) : parseBankCsv(dto.content);
+    return {
+      success: true,
+      data: {
+        rows: parsed.rows.slice(0, 500),
+        rowCount: parsed.rows.length,
+        parseErrors: parsed.errors.slice(0, 50),
+        parseErrorCount: parsed.errors.length,
+        truncated: parsed.rows.length > 500,
+      },
+    };
+  }
+
   /** Import from a CSV or OFX bank statement (file contents as text). */
   @Post(':id/transactions/import-file')
   @RequirePermission('bank.import')
@@ -108,6 +146,13 @@ export class BankAccountsController {
     @Param('id') bankAccountId: string,
     @Body() dto: ImportFileDto,
   ) {
+    await this.bankAccountService.getGlAccountCode(
+      req.membership.organizationId,
+      bankAccountId,
+    );
+    if (!dto.content || dto.content.length > 20 * 1024 * 1024) {
+      throw new BadRequestException('Statement file exceeds the 20 MB limit or is empty.');
+    }
     const parsed =
       dto.format === 'ofx' ? parseBankOfx(dto.content) : parseBankCsv(dto.content);
 
@@ -123,12 +168,14 @@ export class BankAccountsController {
       req.membership.organizationId,
       bankAccountId,
       parsed.rows,
+      { source: dto.format },
     );
 
     return {
       success: true,
       data: {
         ...result,
+        rejected: parsed.errors.length,
         parseErrors: parsed.errors.slice(0, 20),
         parseErrorCount: parsed.errors.length,
       },

@@ -50,6 +50,24 @@ export class LedgerService {
     try {
       await client.query('BEGIN');
 
+      // Accounting period locking: previously a "LOCKED" period status was
+      // purely cosmetic (nothing checked it). This is the single write
+      // path for the ledger, so this is the one place that check needs to
+      // live for it to mean anything for any source (invoices, bills,
+      // banking, manual entries, or the ops modules alike).
+      const lockedPeriod = await client.query(
+        `SELECT name, status FROM accounting_periods
+         WHERE organization_id = $1 AND status IN ('LOCKED', 'CLOSED')
+           AND $2::date >= start_date AND $2::date <= end_date
+         LIMIT 1`,
+        [input.organizationId, input.entryDate],
+      );
+      if (lockedPeriod.rows.length > 0) {
+        throw new BadRequestException(
+          `Cannot post to ${new Date(input.entryDate).toISOString().slice(0, 10)}: accounting period "${lockedPeriod.rows[0].name}" is ${lockedPeriod.rows[0].status.toLowerCase()}. Reopen the period first if this entry is genuinely needed.`,
+        );
+      }
+
       const entryResult = await client.query(
         `INSERT INTO journal_entries
            (organization_id, entry_date, description, source_type, source_id, status)

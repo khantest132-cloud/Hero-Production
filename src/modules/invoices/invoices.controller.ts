@@ -1,5 +1,5 @@
-import { Body, Controller, Delete, Get, NotFoundException, Param, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
-import { IsArray, IsDateString, IsOptional, IsString, ValidateNested, IsInt, Min, Max, IsIn } from 'class-validator';
+import { Body, Controller, Delete, Get, NotFoundException, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { IsArray, IsDateString, IsOptional, IsString, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { PermissionsGuard } from '../rbac/permissions.guard';
@@ -52,19 +52,6 @@ class IdsDto {
   ids!: string[];
 }
 
-class ListQueryDto {
-  @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
-  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) limit?: number;
-  @IsOptional() @IsString() search?: string;
-  @IsOptional() @IsString() status?: string;
-  @IsOptional() @IsString() contactId?: string;
-}
-
-class ImportInvoicesDto {
-  @IsArray()
-  rows!: Array<Record<string, string>>;
-}
-
 @Controller('api/v1/invoices')
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 export class InvoicesController {
@@ -75,7 +62,7 @@ export class InvoicesController {
   async create(@Req() req: any, @Body() dto: CreateInvoiceDto) {
     const pool = getPool();
     const orgResult = await pool.query(
-      `SELECT country_code FROM organizations WHERE id = $1`,
+      `SELECT country_code, base_currency FROM organizations WHERE id = $1`,
       [req.membership.organizationId],
     );
     const countryCode = orgResult.rows[0]?.country_code ?? 'AU';
@@ -84,7 +71,7 @@ export class InvoicesController {
       contactId: dto.contactId,
       issueDate: new Date(dto.issueDate),
       dueDate: new Date(dto.dueDate),
-      currency: dto.currency ?? 'AUD',
+      currency: dto.currency ?? orgResult.rows[0]?.base_currency ?? '',
       lines: dto.lines,
       notes: dto.notes,
     });
@@ -118,60 +105,18 @@ export class InvoicesController {
 
   @Get()
   @RequirePermission('invoice.read')
-  async list(@Req() req: any, @Query() query: ListQueryDto) {
-    const page = Math.max(1, Number(query.page) || 1);
-    const limit = Math.min(100, Math.max(1, Number(query.limit) || 50));
-    const offset = (page - 1) * limit;
+  async list(@Req() req: any) {
     const pool = getPool();
-    const conditions = ['i.organization_id = $1'];
-    const params: any[] = [req.membership.organizationId];
-    let idx = 2;
-    if (query.status) { conditions.push(`i.status = $${idx++}`); params.push(query.status); }
-    if (query.contactId) { conditions.push(`i.contact_id = $${idx++}`); params.push(query.contactId); }
-    if (query.search?.trim()) {
-      conditions.push(`(LOWER(i.invoice_number) LIKE $${idx} OR LOWER(COALESCE(c.name,'')) LIKE $${idx})`);
-      params.push(`%${query.search.trim().toLowerCase()}%`);
-      idx++;
-    }
-    const where = conditions.join(' AND ');
-    const countResult = await pool.query(
-      `SELECT COUNT(*)::int AS n FROM invoices i
-       LEFT JOIN contacts c ON c.id = i.contact_id
-       WHERE ${where}`, params);
-    const total = countResult.rows[0].n as number;
     const result = await pool.query(
-      `SELECT i.id, i.invoice_number, i.status, i.subtotal, i.tax_total, i.total, i.issue_date, i.due_date,
-              i.contact_id, c.name AS contact_name,
+      `SELECT i.id, i.invoice_number, i.status, i.subtotal, i.tax_total, i.total,
               (i.total - COALESCE(p.paid, 0))::numeric(20,2) AS balance_remaining
        FROM invoices i
-       LEFT JOIN contacts c ON c.id = i.contact_id
        LEFT JOIN (SELECT invoice_id, SUM(amount) AS paid FROM payments GROUP BY invoice_id) p
          ON p.invoice_id = i.id
-       WHERE ${where}
-       ORDER BY i.created_at DESC
-       LIMIT $${idx} OFFSET $${idx + 1}`,
-      [...params, limit, offset],
+       WHERE i.organization_id = $1 ORDER BY i.created_at DESC`,
+      [req.membership.organizationId],
     );
-    return {
-      success: true,
-      data: result.rows,
-      meta: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
-    };
-  }
-
-  @Post('import')
-  @RequirePermission('invoice.create')
-  async importRows(@Req() req: any, @Body() body: ImportInvoicesDto) {
-    if (!body.rows || !Array.isArray(body.rows)) {
-      return { success: false, error: { code: 'INVALID', message: 'rows array is required' } };
-    }
-    const pool = getPool();
-    const orgResult = await pool.query(`SELECT country_code FROM organizations WHERE id = $1`, [req.membership.organizationId]);
-    const countryCode = orgResult.rows[0]?.country_code ?? 'AU';
-    const result = await this.invoiceService.importFromRows(
-      req.membership.organizationId, countryCode, body.rows,
-    );
-    return { success: true, data: result };
+    return { success: true, data: result.rows };
   }
 
   @Get(':id')
@@ -216,7 +161,7 @@ export class InvoicesController {
   @RequirePermission('invoice.create')
   async duplicate(@Req() req: any, @Param('id') id: string) {
     const pool = getPool();
-    const orgResult = await pool.query(`SELECT country_code FROM organizations WHERE id = $1`, [
+    const orgResult = await pool.query(`SELECT country_code, base_currency FROM organizations WHERE id = $1`, [
       req.membership.organizationId,
     ]);
     const countryCode = orgResult.rows[0]?.country_code ?? 'AU';
