@@ -387,4 +387,4 @@ export async function setupHealthCheckEndpoint(app: any) {
   console.log('✅ Performance monitoring endpoints registered');
 }
 
-export { performanceMonitor, PerformanceMonitorService };
+export { performanceMonitor };
