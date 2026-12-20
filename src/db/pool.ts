@@ -1,5 +1,5 @@
 import { Pool, PoolClient, QueryResult, QueryResultRow } from 'pg';
-import { getTenantStore } from './tenant-context.js';
+import { getTenantStore } from './tenant-context';
 
 let pool: Pool | null = null;
 let patched = false;
@@ -94,6 +94,6 @@ export async function closePool(): Promise<void> {
 
 /** Run fn with RLS bypass (migrations, seeds, auth credential checks). */
 export async function withRlsBypass<T>(fn: () => Promise<T>): Promise<T> {
-  const { runWithTenantContextAsync } = await import('./tenant-context.js');
+  const { runWithTenantContextAsync } = await import('./tenant-context');
   return runWithTenantContextAsync({ bypassRls: true }, fn);
 }

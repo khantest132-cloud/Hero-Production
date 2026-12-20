@@ -1,0 +1,18 @@
+* [33maf69355[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mmain[m[33m, [m[1;31morigin/main[m[33m, [m[1;31morigin/HEAD[m[33m)[m change i
+* [33mc3f2c67[m change in gor
+* [33m68e559a[m new changes
+* [33mcf40d5e[m node 2
+* [33mfd6bf51[m 7
+* [33m18bcd04[m c
+* [33m3e595a1[m Yes
+* [33mcc2ed4c[m ff
+* [33m7223494[m ccc
+*   [33md6b28f2[m Merge branch 'main' of https://github.com/iagentsolutiontest-hash/Hero-Production
+[32m|[m[33m\[m  
+[32m|[m * [33m6bab59c[m Update start command for production deployment
+[32m|[m * [33m5379c1f[m Change start command from migrate to prod
+* [33m|[m [33me45347c[m deft
+[33m|[m[33m/[m  
+*   [33mf2e512a[m Merge branch 'main' of https://github.com/iagentsolutiontest-hash/Hero-Production
+[34m|[m[35m\[m  
+[34m|[m * [33ma334702[m Update railway.json

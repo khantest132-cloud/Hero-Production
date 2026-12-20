@@ -1,9 +1,9 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
-import type { GoogleGenAI } from '@google/genai' with { 'resolution-mode': 'import' };
+import { GoogleGenAI } from '@google/genai';
 
 @Injectable()
 export class GeminiService {
-  private readonly client: Promise<GoogleGenAI>;
+  private readonly client: GoogleGenAI;
   private readonly model: string;
 
   constructor() {
@@ -13,16 +13,13 @@ export class GeminiService {
       throw new Error('GEMINI_API_KEY is not configured');
     }
 
-    this.client = import('@google/genai').then(
-      ({ GoogleGenAI }) => new GoogleGenAI({ apiKey }),
-    );
+    this.client = new GoogleGenAI({ apiKey });
     this.model = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
   }
 
   async ask(prompt: string): Promise<string> {
     try {
-      const client = await this.client;
-      const response = await client.models.generateContent({
+      const response = await this.client.models.generateContent({
         model: this.model,
         contents: prompt,
       });
