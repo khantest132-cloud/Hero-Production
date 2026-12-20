@@ -142,10 +142,20 @@ export class StripeService {
     let event: any;
     if (secret && signature) {
       event = stripe.webhooks.constructEvent(rawBody, signature, secret);
-    } else {
-      // Dev fallback — only when webhook secret is not configured
-      this.logger.warn('STRIPE_WEBHOOK_SECRET not set; parsing webhook body without verification');
+    } else if (process.env.NODE_ENV === 'development') {
+      // Dev-only fallback so you can hit this endpoint with a plain curl/
+      // Postman payload while wiring things up locally. Never enabled
+      // outside development: without signature verification, anyone who
+      // can reach this URL could POST a fake "checkout.session.completed"
+      // event and have it recorded as a real payment.
+      this.logger.warn(
+        'STRIPE_WEBHOOK_SECRET not set — accepting unverified webhook body because NODE_ENV=development. This must never happen in production.',
+      );
       event = typeof rawBody === 'string' ? JSON.parse(rawBody) : JSON.parse(rawBody.toString('utf8'));
+    } else {
+      throw new BadRequestException(
+        'Stripe webhook signature could not be verified. Set STRIPE_WEBHOOK_SECRET in the server environment before accepting real webhook traffic.',
+      );
     }
 
     if (event.type === 'checkout.session.completed') {
