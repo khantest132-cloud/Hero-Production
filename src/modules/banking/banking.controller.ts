@@ -72,7 +72,7 @@ export class BankAccountsController {
   @Post()
   @RequirePermission('bank.import')
   async create(@Req() req: any, @Body() dto: CreateBankAccountDto) {
-    const pool = (await import('../../db/pool')).getPool();
+    const pool = (await import('../../db/pool.js')).getPool();
     const org = await pool.query(`SELECT country_code FROM organizations WHERE id = $1`, [req.membership.organizationId]);
     const defaultCurrency = this.countryRegistry.get(org.rows[0]?.country_code || 'AU').defaultCurrency;
     const account = await this.bankAccountService.create(
