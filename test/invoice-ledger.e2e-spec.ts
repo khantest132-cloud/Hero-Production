@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { createTestApp, registerAndLogin, createOrgForUser } from './helpers';
-import { getPool } from '../src/db/pool';
+import { getPool, withRlsBypass } from '../src/db/pool';
 
 describe('Invoice -> Ledger integration', () => {
   let app: INestApplication;
@@ -78,11 +78,13 @@ describe('Invoice -> Ledger integration', () => {
     const journalEntryId = sendRes.body.data.journalEntryId;
 
     const pool = getPool();
-    const lines = await pool.query(
-      `SELECT a.code, jl.debit, jl.credit FROM journal_lines jl
+    const lines = await withRlsBypass(() =>
+      pool.query(
+        `SELECT a.code, jl.debit, jl.credit FROM journal_lines jl
        JOIN accounts a ON a.id = jl.account_id
        WHERE jl.journal_entry_id = $1 ORDER BY a.code`,
-      [journalEntryId],
+        [journalEntryId],
+      ),
     );
 
     const byCode = Object.fromEntries(

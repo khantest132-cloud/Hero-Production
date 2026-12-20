@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { createTestApp, registerAndLogin, createOrgForUser } from './helpers';
-import { getPool } from '../src/db/pool';
+import { getPool, withRlsBypass } from '../src/db/pool';
 
 describe('RBAC', () => {
   let app: INestApplication;
@@ -26,10 +26,15 @@ describe('RBAC', () => {
     const roleResult = await pool.query(
       `SELECT id FROM roles WHERE organization_id IS NULL AND name = 'ReadOnly'`,
     );
-    await pool.query(
-      `INSERT INTO memberships (user_id, organization_id, role_id) VALUES ($1, $2, $3)`,
-      [readOnlyUser.userId, organizationId, roleResult.rows[0].id],
-    );
+    // Direct DB fixture setup (no HTTP request context, so no tenant GUCs
+    // are set by JwtAuthGuard/PermissionsGuard) — bypass RLS the same way
+    // trusted internal scripts (migrate/seed) do.
+    await withRlsBypass(async () => {
+      await pool.query(
+        `INSERT INTO memberships (user_id, organization_id, role_id) VALUES ($1, $2, $3)`,
+        [readOnlyUser.userId, organizationId, roleResult.rows[0].id],
+      );
+    });
   });
 
   afterAll(async () => {

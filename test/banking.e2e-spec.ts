@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { createTestApp, registerAndLogin, createOrgForUser } from './helpers';
-import { getPool } from '../src/db/pool';
+import { getPool, withRlsBypass } from '../src/db/pool';
 
 describe('Banking & reconciliation', () => {
   let app: INestApplication;
@@ -115,10 +115,12 @@ describe('Banking & reconciliation', () => {
     expect(invoiceCheck.body.data.status).toBe('PAID');
 
     const pool = getPool();
-    const lines = await pool.query(
-      `SELECT a.code, jl.debit, jl.credit FROM journal_lines jl
+    const lines = await withRlsBypass(() =>
+      pool.query(
+        `SELECT a.code, jl.debit, jl.credit FROM journal_lines jl
        JOIN accounts a ON a.id = jl.account_id WHERE jl.journal_entry_id = $1`,
-      [matchRes.body.data.journalEntryId],
+        [matchRes.body.data.journalEntryId],
+      ),
     );
     const totalDebit = lines.rows.reduce((s, r) => s + parseFloat(r.debit), 0);
     const totalCredit = lines.rows.reduce((s, r) => s + parseFloat(r.credit), 0);
@@ -234,10 +236,12 @@ describe('Banking & reconciliation', () => {
     expect(catRes.body.data.status).toBe('MATCHED');
 
     const pool = getPool();
-    const lines = await pool.query(
-      `SELECT a.code, jl.debit, jl.credit FROM journal_lines jl
+    const lines = await withRlsBypass(() =>
+      pool.query(
+        `SELECT a.code, jl.debit, jl.credit FROM journal_lines jl
        JOIN accounts a ON a.id = jl.account_id WHERE jl.journal_entry_id = $1`,
-      [catRes.body.data.journalEntryId],
+        [catRes.body.data.journalEntryId],
+      ),
     );
     const byCode = Object.fromEntries(lines.rows.map((r) => [r.code, { debit: parseFloat(r.debit), credit: parseFloat(r.credit) }]));
     expect(byCode['6-1000'].debit).toBeCloseTo(15, 6);

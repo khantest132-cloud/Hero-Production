@@ -1,7 +1,7 @@
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { createTestApp, registerAndLogin, createOrgForUser } from './helpers';
-import { getPool } from '../src/db/pool';
+import { getPool, withRlsBypass } from '../src/db/pool';
 
 describe('Bills workflow', () => {
   let app: INestApplication;
@@ -95,11 +95,13 @@ describe('Bills workflow', () => {
     expect(approveRes.body.data.status).toBe('APPROVED');
 
     const pool = getPool();
-    const approveLines = await pool.query(
-      `SELECT a.code, jl.debit, jl.credit FROM journal_lines jl
+    const approveLines = await withRlsBypass(() =>
+      pool.query(
+        `SELECT a.code, jl.debit, jl.credit FROM journal_lines jl
        JOIN accounts a ON a.id = jl.account_id
        WHERE jl.journal_entry_id = $1`,
-      [approveRes.body.data.journalEntryId],
+        [approveRes.body.data.journalEntryId],
+      ),
     );
     const byCode = Object.fromEntries(
       approveLines.rows.map((r) => [r.code, { debit: parseFloat(r.debit), credit: parseFloat(r.credit) }]),
@@ -116,11 +118,13 @@ describe('Bills workflow', () => {
 
     expect(payRes.body.data.status).toBe('PAID');
 
-    const payLines = await pool.query(
-      `SELECT a.code, jl.debit, jl.credit FROM journal_lines jl
+    const payLines = await withRlsBypass(() =>
+      pool.query(
+        `SELECT a.code, jl.debit, jl.credit FROM journal_lines jl
        JOIN accounts a ON a.id = jl.account_id
        WHERE jl.journal_entry_id = $1`,
-      [payRes.body.data.journalEntryId],
+        [payRes.body.data.journalEntryId],
+      ),
     );
     const payByCode = Object.fromEntries(
       payLines.rows.map((r) => [r.code, { debit: parseFloat(r.debit), credit: parseFloat(r.credit) }]),
@@ -142,9 +146,11 @@ describe('Bills workflow', () => {
     const roleResult = await pool.query(
       `SELECT id FROM roles WHERE organization_id IS NULL AND name = 'ReadOnly'`,
     );
-    await pool.query(
-      `INSERT INTO memberships (user_id, organization_id, role_id) VALUES ($1, $2, $3)`,
-      [readOnlyUser.userId, organizationId, roleResult.rows[0].id],
+    await withRlsBypass(() =>
+      pool.query(
+        `INSERT INTO memberships (user_id, organization_id, role_id) VALUES ($1, $2, $3)`,
+        [readOnlyUser.userId, organizationId, roleResult.rows[0].id],
+      ),
     );
 
     await request(app.getHttpServer())

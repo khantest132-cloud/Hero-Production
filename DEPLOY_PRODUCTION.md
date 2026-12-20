@@ -27,9 +27,24 @@ DATABASE_URL=postgresql://...
 JWT_ACCESS_SECRET=...
 JWT_REFRESH_SECRET=...
 CORS_ORIGINS=https://YOUR-FRONTEND.vercel.app
+SUPABASE_URL=https://YOUR-PROJECT.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=...
+SUPABASE_STORAGE_BUCKET=hero-files
 ```
 
 AI and Stripe are optional and should only be configured when those integrations are enabled.
+
+## File uploads
+
+Files & Documents and Receipts are stored in a **private Supabase Storage bucket**. Create the bucket (default name `hero-files`) in Supabase Storage, keep it private, and configure the backend-only variables above.
+
+```env
+SUPABASE_URL=https://YOUR-PROJECT.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=...
+SUPABASE_STORAGE_BUCKET=hero-files
+```
+
+Never expose the service-role key to the frontend or commit it. File and bank-statement uploads have a 20 MiB (20 × 1024 × 1024 bytes) maximum enforced by both the browser and API.
 
 ## Health checks
 

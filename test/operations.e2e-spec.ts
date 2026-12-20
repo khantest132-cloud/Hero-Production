@@ -153,7 +153,8 @@ describe('Operations module (/api/v1/ops)', () => {
       .set('x-organization-id', orgId)
       .send({ disposalDate: '2026-06-01', proceeds: '900.00' })
       .expect(201);
-    expect(disposed.body.data.status).toBe('DISPOSED');
+    expect(disposed.body.data.asset.status).toBe('DISPOSED');
+    expect(disposed.body.data.journalEntryId).toBeDefined();
 
     // Disposed assets can no longer be depreciated.
     await req()
