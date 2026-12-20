@@ -1,15 +1,13 @@
 {
 "compilerOptions": {
-"module": "commonjs",
+"module": "node16",
 "target": "ES2022",
-"moduleResolution": "node",
+"moduleResolution": "node16",
 "outDir": "./dist",
 "rootDir": "./src",
 "sourceMap": true,
 "declaration": false,
 "removeComments": false,
-"allowSyntheticDefaultImports": true,
-"esModuleInterop": true,
 "emitDecoratorMetadata": true,
 "experimentalDecorators": true,
 "strict": false,
