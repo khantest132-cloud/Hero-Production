@@ -16,7 +16,7 @@
 
 import { Request, Response, NextFunction } from 'express';
 import { Injectable } from '@nestjs/common';
-import compression from 'compression';
+import compression = require('compression');
 
 interface RequestMetric {
   method: string;
