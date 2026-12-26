@@ -35,7 +35,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         success: false,
         error: {
           code: 'PAYLOAD_TOO_LARGE',
-          message: 'File exceeds the 20 MB upload limit.',
+          message: 'File exceeds the 50 MB upload limit.',
         },
       });
       return;

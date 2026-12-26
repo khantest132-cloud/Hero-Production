@@ -1,5 +1,5 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { randomUUID } from 'crypto';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { createHash, randomUUID } from 'crypto';
 import { promises as fs } from 'fs';
 import * as path from 'path';
 import { getPool } from '../../db/pool';
@@ -36,6 +36,17 @@ export class DocumentsService {
   }
 
   async upload(organizationId: string, userId: string, file: StoredUpload, entityType: string) {
+    const sha256 = createHash('sha256').update(file.buffer).digest('hex');
+    const duplicate = await getPool().query(
+      `SELECT id FROM files_documents
+       WHERE organization_id = $1 AND metadata->>'sha256' = $2
+       LIMIT 1`,
+      [organizationId, sha256],
+    );
+    if (duplicate.rows.length > 0) {
+      throw new ConflictException('This file is already stored for this company.');
+    }
+
     const id = randomUUID();
     const extension = path.extname(file.originalname).toLowerCase();
     const safeName = `${id}${extension}`;
@@ -60,7 +71,7 @@ export class DocumentsService {
          (id, organization_id, name, mime_type, storage_key, size_bytes, entity_type, metadata)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
          RETURNING id, name, mime_type, size_bytes, entity_type, created_at`,
-        [id, organizationId, file.originalname, file.mimetype, storageKey, file.size, entityType || 'DOCUMENT', JSON.stringify({ originalName: file.originalname, uploadedBy: userId })],
+        [id, organizationId, file.originalname, file.mimetype, storageKey, file.size, entityType || 'DOCUMENT', JSON.stringify({ originalName: file.originalname, uploadedBy: userId, sha256 })],
       );
       return result.rows[0];
     } catch (error) {

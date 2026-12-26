@@ -3,9 +3,12 @@ import { getTenantStore } from './tenant-context';
 
 let pool: Pool | null = null;
 let patched = false;
+const clientGucKey = new WeakMap<PoolClient, string>();
 
 async function applyTenantGucs(client: PoolClient): Promise<void> {
   const store = getTenantStore();
+  const key = `${store?.bypassRls ? 'on' : 'off'}|${store?.userId || ''}|${store?.organizationId || ''}`;
+  if (clientGucKey.get(client) === key) return;
   await client.query(
     `SELECT
        set_config('app.bypass_rls', $1, false),
@@ -13,6 +16,7 @@ async function applyTenantGucs(client: PoolClient): Promise<void> {
        set_config('app.current_organization_id', $3, false)`,
     [store?.bypassRls ? 'on' : 'off', store?.userId || '', store?.organizationId || ''],
   );
+  clientGucKey.set(client, key);
 }
 
 function patchPool(p: Pool): void {

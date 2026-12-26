@@ -3,6 +3,7 @@ import 'reflect-metadata';
 
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
@@ -38,9 +39,12 @@ for (const name of ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET']) {
 
 }
 
-const app = await NestFactory.create(AppModule, {
+const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+bodyParser: false,
 rawBody: true,
 });
+app.useBodyParser('json', { limit: '52mb' });
+app.useBodyParser('urlencoded', { extended: true, limit: '52mb' });
 
 const allowedOrigins = (process.env.CORS_ORIGINS ?? '')
 .split(',')

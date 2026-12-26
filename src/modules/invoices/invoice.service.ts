@@ -101,17 +101,19 @@ export class InvoiceService {
       );
       const invoice = invoiceResult.rows[0];
 
-      for (const line of computedLines) {
+      if (computedLines.length > 0) {
         await client.query(
           `INSERT INTO invoice_lines (invoice_id, description, quantity, unit_price, tax_rate, line_total)
-           VALUES ($1, $2, $3, $4, $5, $6)`,
+           SELECT $1, description, quantity, unit_price, tax_rate, line_total
+           FROM unnest($2::text[], $3::numeric[], $4::numeric[], $5::numeric[], $6::numeric[])
+             AS line(description, quantity, unit_price, tax_rate, line_total)`,
           [
             invoice.id,
-            line.description,
-            line.quantity,
-            line.unitPrice,
-            taxRates.find((r) => r.code === line.taxRateCode)?.rate ?? '0',
-            line.lineTotal,
+            computedLines.map((line) => line.description),
+            computedLines.map((line) => line.quantity),
+            computedLines.map((line) => line.unitPrice),
+            computedLines.map((line) => taxRates.find((r) => r.code === line.taxRateCode)?.rate ?? '0'),
+            computedLines.map((line) => line.lineTotal),
           ],
         );
       }

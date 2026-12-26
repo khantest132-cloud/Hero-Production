@@ -121,8 +121,8 @@ export class BankAccountsController {
       req.membership.organizationId,
       bankAccountId,
     );
-    if (!dto.content || dto.content.length > 20 * 1024 * 1024) {
-      throw new BadRequestException('Statement file exceeds the 20 MB limit or is empty.');
+    if (!dto.content || dto.content.length > 50 * 1024 * 1024) {
+      throw new BadRequestException('Statement file exceeds the 50 MB limit or is empty.');
     }
     const parsed =
       dto.format === 'ofx' ? parseBankOfx(dto.content) : parseBankCsv(dto.content);
@@ -150,8 +150,8 @@ export class BankAccountsController {
       req.membership.organizationId,
       bankAccountId,
     );
-    if (!dto.content || dto.content.length > 20 * 1024 * 1024) {
-      throw new BadRequestException('Statement file exceeds the 20 MB limit or is empty.');
+    if (!dto.content || dto.content.length > 50 * 1024 * 1024) {
+      throw new BadRequestException('Statement file exceeds the 50 MB limit or is empty.');
     }
     const parsed =
       dto.format === 'ofx' ? parseBankOfx(dto.content) : parseBankCsv(dto.content);

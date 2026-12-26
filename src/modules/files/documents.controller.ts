@@ -6,7 +6,7 @@ import { PermissionsGuard } from '../rbac/permissions.guard';
 import { RequirePermission } from '../rbac/require-permission.decorator';
 import { DocumentsService, StoredUpload } from './documents.service';
 
-const MAX_FILE_SIZE = 20 * 1024 * 1024;
+const MAX_FILE_SIZE = 50 * 1024 * 1024;
 const ALLOWED_MIME_TYPES = new Set([
   'application/pdf',
   'application/msword',
@@ -49,9 +49,9 @@ export class DocumentsController {
     if (!file) throw new BadRequestException('Choose a document to upload.');
     const extension = file.originalname.slice(file.originalname.lastIndexOf('.')).toLowerCase();
     if (!ALLOWED_EXTENSIONS.has(extension) || !ALLOWED_MIME_TYPES.has(file.mimetype)) {
-      throw new BadRequestException('Supported files: PDF, DOC, DOCX, XLS, XLSX, CSV, TXT, PNG, JPG, WEBP, GIF, OFX, QFX (max 20 MB).');
+      throw new BadRequestException('Supported files: PDF, DOC, DOCX, XLS, XLSX, CSV, TXT, PNG, JPG, WEBP, GIF, OFX, QFX (max 50 MB).');
     }
-    if (file.size > MAX_FILE_SIZE) throw new BadRequestException('Maximum document size is 20 MB.');
+    if (file.size > MAX_FILE_SIZE) throw new BadRequestException('Maximum document size is 50 MB.');
     const entityType = body.entityType || 'DOCUMENT';
     if (!['DOCUMENT', 'INVOICE', 'BILL', 'RECEIPT', 'EXPENSE', 'OTHER'].includes(entityType)) {
       throw new BadRequestException('Invalid document category.');
@@ -72,9 +72,13 @@ export class DocumentsController {
     @Param('id') id: string,
     @Res() res: Response,
   ) {
-    const document = await this.documentsService.readDownload(req.membership.organizationId, id);
+    const document = await this.documentsService.getDownload(req.membership.organizationId, id);
     res.setHeader('Content-Type', document.mime_type || 'application/octet-stream');
     res.setHeader('Content-Disposition', `attachment; filename="${String(document.name).replace(/"/g, '')}"`);
+    if (document.filePath) {
+      res.sendFile(document.filePath);
+      return;
+    }
     res.send(document.fileBuffer);
   }
 
